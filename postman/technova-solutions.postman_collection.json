@@ -1,0 +1,593 @@
+{
+  "info": {
+    "_postman_id": "technova-solutions-api",
+    "name": "TechNova Solutions API",
+    "description": "Postman collection for the TechNova Solutions software-agency platform (Spring Boot `/api/v1`). Recovered/recreated from `docs/api.md`, the Spring controllers/DTOs, and a live smoke check. No secrets are embedded: auth uses `{{accessToken}}` (saved by **Auth > Login**) and placeholder env values. Base URL `{{baseUrl}}` = backend `/api/v1` root.\n\n**Order:** run **Auth > Login** first. Admin requests inherit Bearer `{{accessToken}}`. Refresh/logout rely on Postman's cookie jar (HttpOnly refresh cookie scoped to `/api/v1/auth`). `{{baseUrl}}` + `/api/v1/...`; in full Docker mode `{{baseUrl}}`=`http://localhost:8088` (nginx proxies `/api`); in host mode `{{baseUrl}}`=`http://localhost:8080`. `{{backendUrl}}` (operational)=`http://localhost:8080`; in full Docker mode the backend `8080` is not host-published — check health with `docker exec technova-backend wget -qO- http://127.0.0.1:8080/actuator/health`, run Mode 1, or add a port mapping.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{accessToken}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8088" },
+    { "key": "backendUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "replace-with-your-admin-password" },
+    { "key": "serviceId", "value": "" },
+    { "key": "serviceSlug", "value": "web-development" },
+    { "key": "projectId", "value": "" },
+    { "key": "projectSlug", "value": "" },
+    { "key": "inquiryId", "value": "" },
+    { "key": "blogId", "value": "" },
+    { "key": "blogSlug", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "testimonialId", "value": "" },
+    { "key": "formStartedAt", "value": "0" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('accessToken present', () => pm.expect(body.data && body.data.accessToken).to.be.a('string'));",
+                  "pm.test('user present', () => pm.expect(body.data && body.data.user && body.data.user.role).to.be.oneOf(['ADMIN','SUPER_ADMIN']));",
+                  "if (body.data && body.data.accessToken) pm.environment.set('accessToken', body.data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] },
+            "description": "Admin login. Response `data.accessToken` (saved to `{{accessToken}}`), `data.expiresIn`, `data.user`. Sets HttpOnly refresh cookie (`technova_refresh`, path `/api/v1/auth`). Note: field is `expiresIn`, not `expiresInSeconds`."
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/refresh", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "refresh"] },
+            "description": "No body. Uses the refresh cookie; returns a new access token and rotates the refresh token. Save `data.accessToken` yourself if needed."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/logout", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "logout"] },
+            "description": "No body. Revokes refresh token and clears the cookie."
+          },
+          "response": []
+        },
+        {
+          "name": "Current Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "me"] },
+            "description": "Requires Bearer token (inherits collection auth)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Public",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "List Services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.length && body.data[0].id) pm.environment.set('serviceId', body.data[0].id);",
+                  "if (body.data && body.data.length && body.data[0].slug) pm.environment.set('serviceSlug', body.data[0].slug);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/services", "host": ["{{baseUrl}}"], "path": ["api", "v1", "services"] },
+            "description": "Published services ordered by display order. Saves first `{{serviceId}}` / `{{serviceSlug}}`."
+          },
+          "response": []
+        },
+        {
+          "name": "Service Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/services/{{serviceSlug}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "services", "{{serviceSlug}}"] },
+            "description": "Published service by slug."
+          },
+          "response": []
+        },
+        {
+          "name": "List Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects?page=0&size=9&category=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "projects"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "9" },
+                { "key": "category", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Published projects, paginated."
+          },
+          "response": []
+        },
+        {
+          "name": "Featured Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/featured?limit=6",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "projects", "featured"],
+              "query": [{ "key": "limit", "value": "6" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Project Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/projects/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "projects", "categories"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Project Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/projects/{{projectSlug}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "projects", "{{projectSlug}}"] },
+            "description": "Published project by slug."
+          },
+          "response": []
+        },
+        {
+          "name": "List Blog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/blog?page=0&size=9",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "blog"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "9" },
+                { "key": "q", "value": "", "disabled": true },
+                { "key": "category", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Published articles, paginated. `q` search, `category` filter."
+          },
+          "response": []
+        },
+        {
+          "name": "Featured Blog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/blog/featured?limit=3",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "blog", "featured"],
+              "query": [{ "key": "limit", "value": "3" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Blog Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/blog/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "blog", "categories"] }
+          },
+          "response": []
+        },
+        {
+          "name": "Blog Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/blog/{{blogSlug}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "blog", "{{blogSlug}}"] },
+            "description": "Published article by slug."
+          },
+          "response": []
+        },
+        {
+          "name": "Testimonials",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/testimonials", "host": ["{{baseUrl}}"], "path": ["api", "v1", "testimonials"] },
+            "description": "Published testimonials. The app ships no fabricated feedback."
+          },
+          "response": []
+        },
+        {
+          "name": "Public Settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/settings/public", "host": ["{{baseUrl}}"], "path": ["api", "v1", "settings", "public"] },
+            "description": "Public website settings."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit Inquiry",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Submit slower than 2.5s (anti-spam); formStartedAt is epoch ms.",
+                  "pm.environment.set('formStartedAt', String(Date.now() - 3000));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) pm.environment.set('inquiryId', body.data.id);",
+                  "pm.test('reference present', () => pm.expect(body.data && body.data.reference).to.match(/^INQ-/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Ada Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"phone\": \"+91 98765 43210\",\n  \"company\": \"Analytical Engines\",\n  \"country\": \"India\",\n  \"serviceIds\": [\"{{serviceId}}\"],\n  \"budgetCurrency\": \"INR\",\n  \"budgetMin\": 50000,\n  \"budgetMax\": 200000,\n  \"projectDescription\": \"We need a customer portal with role-based access and billing integration.\",\n  \"expectedTimeline\": \"1-2 months\",\n  \"source\": \"WEBSITE\",\n  \"consent\": true,\n  \"website\": \"\",\n  \"formStartedAt\": {{formStartedAt}}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/inquiries", "host": ["{{baseUrl}}"], "path": ["api", "v1", "inquiries"] },
+            "description": "Rate limited (5/IP/hour, 3/email/day). Honeypot `website` must be empty. `consent` required. `projectDescription` 30-5000 chars. `budgetCurrency` in INR|USD|EUR|GBP|AUD|CAD|SGD|AED. `source` in WEBSITE|CONTACT|REFERRAL|OTHER. `formStartedAt` epoch ms; >2.5s old & <2 days; pre-request sets it. Inquiry stored even if email fails."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "description": "Requires Bearer `{{accessToken}}`. `ADMIN` or `SUPER_ADMIN`. Content CRUD: `ADMIN`+`SUPER_ADMIN`. **SUPER_ADMIN only:** inquiry delete, settings PUT.",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/admin/dashboard", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "dashboard"] },
+            "description": "Real database counts + recent inquiries + status distribution."
+          },
+          "response": []
+        },
+        {
+          "name": "Services",
+          "item": [
+            { "name": "List Services", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/services", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "services"] } }, "response": [] },
+            { "name": "Get Service", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/services/{{serviceId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "services", "{{serviceId}}"] } }, "response": [] },
+            {
+              "name": "Create Service",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"API Development and Integration\",\n  \"slug\": \"api-development-and-integration\",\n  \"shortDescription\": \"Robust REST and third-party APIs.\",\n  \"description\": \"We design, build and document APIs.\",\n  \"detailedInformation\": \"OpenAPI, versioning, auth, rate limiting.\",\n  \"icon\": \"braces\",\n  \"imageUrl\": \"\",\n  \"features\": [\"REST\", \"OpenAPI\"],\n  \"technologies\": [\"Java\", \"Spring Boot\"],\n  \"benefits\": [\"Faster integrations\"],\n  \"seoTitle\": \"API Development and Integration\",\n  \"seoDescription\": \"Robust REST and third-party APIs.\",\n  \"ctaLabel\": \"Start Your Project\",\n  \"ctaUrl\": \"/contact\",\n  \"published\": true,\n  \"displayOrder\": 0\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/services", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "services"] }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Service",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"API Development and Integration\",\n  \"slug\": \"api-development-and-integration\",\n  \"shortDescription\": \"Robust REST and third-party APIs.\",\n  \"description\": \"We design, build and document APIs.\",\n  \"detailedInformation\": \"OpenAPI, versioning, auth, rate limiting.\",\n  \"icon\": \"braces\",\n  \"imageUrl\": \"\",\n  \"features\": [\"REST\", \"OpenAPI\"],\n  \"technologies\": [\"Java\", \"Spring Boot\"],\n  \"benefits\": [\"Faster integrations\"],\n  \"seoTitle\": \"API Development and Integration\",\n  \"seoDescription\": \"Robust REST and third-party APIs.\",\n  \"ctaLabel\": \"Start Your Project\",\n  \"ctaUrl\": \"/contact\",\n  \"published\": true,\n  \"displayOrder\": 0\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/services/{{serviceId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "services", "{{serviceId}}"] }
+              },
+              "response": []
+            },
+            { "name": "Delete Service", "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/services/{{serviceId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "services", "{{serviceId}}"] } }, "response": [] }
+          ]
+        },
+        {
+          "name": "Projects",
+          "item": [
+            {
+              "name": "List Projects",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/projects?page=0&size=20",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "admin", "projects"],
+                  "query": [
+                    { "key": "page", "value": "0" },
+                    { "key": "size", "value": "20" },
+                    { "key": "q", "value": "", "disabled": true },
+                    { "key": "category", "value": "", "disabled": true },
+                    { "key": "published", "value": "true", "disabled": true }
+                  ]
+                }
+              },
+              "response": []
+            },
+            { "name": "Get Project", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "projects", "{{projectId}}"] } }, "response": [] },
+            {
+              "name": "Create Project",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Sample Portfolio Project\",\n  \"slug\": \"sample-portfolio-project\",\n  \"summary\": \"Short summary.\",\n  \"description\": \"Full project description.\",\n  \"category\": \"Web Development\",\n  \"coverImageUrl\": \"\",\n  \"demoUrl\": \"\",\n  \"githubUrl\": \"\",\n  \"technologies\": [\"React\", \"Spring Boot\", \"PostgreSQL\"],\n  \"challenge\": \"\",\n  \"solution\": \"\",\n  \"outcome\": \"\",\n  \"clientDisplayName\": \"\",\n  \"completedYear\": 2024,\n  \"featured\": false,\n  \"published\": false,\n  \"displayOrder\": 0,\n  \"seoTitle\": \"\",\n  \"seoDescription\": \"\",\n  \"images\": [{ \"imageUrl\": \"https://example.com/shot.png\", \"altText\": \"Screenshot\", \"displayOrder\": 0 }]\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/projects", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "projects"] }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Project",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Sample Portfolio Project\",\n  \"slug\": \"sample-portfolio-project\",\n  \"summary\": \"Short summary.\",\n  \"description\": \"Full project description.\",\n  \"category\": \"Web Development\",\n  \"coverImageUrl\": \"\",\n  \"demoUrl\": \"\",\n  \"githubUrl\": \"\",\n  \"technologies\": [\"React\", \"Spring Boot\", \"PostgreSQL\"],\n  \"challenge\": \"\",\n  \"solution\": \"\",\n  \"outcome\": \"\",\n  \"clientDisplayName\": \"\",\n  \"completedYear\": 2024,\n  \"featured\": false,\n  \"published\": true,\n  \"displayOrder\": 0,\n  \"seoTitle\": \"\",\n  \"seoDescription\": \"\",\n  \"images\": []\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "projects", "{{projectId}}"] }
+              },
+              "response": []
+            },
+            { "name": "Delete Project", "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "projects", "{{projectId}}"] } }, "response": [] }
+          ]
+        },
+        {
+          "name": "Inquiries",
+          "description": "Statuses: NEW, CONTACTED, IN_DISCUSSION, PROPOSAL_SENT, CONVERTED, REJECTED, CLOSED.",
+          "item": [
+            {
+              "name": "List Inquiries",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/inquiries?page=0&size=20",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "admin", "inquiries"],
+                  "query": [
+                    { "key": "page", "value": "0" },
+                    { "key": "size", "value": "20" },
+                    { "key": "q", "value": "", "disabled": true },
+                    { "key": "status", "value": "NEW", "disabled": true },
+                    { "key": "from", "value": "", "disabled": true },
+                    { "key": "to", "value": "", "disabled": true }
+                  ]
+                },
+                "description": "Search `q`, filter `status`, `from`/`to` (ISO date)."
+              },
+              "response": []
+            },
+            { "name": "Get Inquiry", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/inquiries/{{inquiryId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "inquiries", "{{inquiryId}}"] } }, "response": [] },
+            {
+              "name": "Update Status",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{ \"status\": \"CONTACTED\" }" },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/inquiries/{{inquiryId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "inquiries", "{{inquiryId}}", "status"] }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Notes",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{ \"internalNotes\": \"Called client; proposal pending.\" }" },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/inquiries/{{inquiryId}}/notes", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "inquiries", "{{inquiryId}}", "notes"] }
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Inquiry",
+              "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/inquiries/{{inquiryId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "inquiries", "{{inquiryId}}"] } },
+              "description": "SUPER_ADMIN only.",
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Blog",
+          "item": [
+            {
+              "name": "List Articles",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/blog?page=0&size=20",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "admin", "blog"],
+                  "query": [
+                    { "key": "page", "value": "0" },
+                    { "key": "size", "value": "20" },
+                    { "key": "q", "value": "", "disabled": true },
+                    { "key": "status", "value": "DRAFT", "disabled": true },
+                    { "key": "categoryId", "value": "{{categoryId}}", "disabled": true }
+                  ]
+                }
+              },
+              "response": []
+            },
+            { "name": "Get Article", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/{{blogId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "{{blogId}}"] } }, "response": [] },
+            {
+              "name": "Create Article",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Sample Article\",\n  \"slug\": \"sample-article\",\n  \"excerpt\": \"Short excerpt.\",\n  \"content\": \"Markdown-lite content.\",\n  \"coverImageUrl\": \"\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"authorName\": \"Site Administrator\",\n  \"authorRole\": \"\",\n  \"authorAvatarUrl\": \"\",\n  \"status\": \"DRAFT\",\n  \"publishedAt\": null,\n  \"readingMinutes\": 5,\n  \"tags\": [\"engineering\"],\n  \"seoTitle\": \"\",\n  \"seoDescription\": \"\",\n  \"featured\": false\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/blog", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog"] },
+                "description": "status DRAFT|PUBLISHED. `categoryId` optional; empty string -> null. `publishedAt` ISO-8601 instant or null."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Article",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Sample Article\",\n  \"slug\": \"sample-article\",\n  \"excerpt\": \"Short excerpt.\",\n  \"content\": \"Markdown-lite content.\",\n  \"coverImageUrl\": \"\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"authorName\": \"Site Administrator\",\n  \"authorRole\": \"\",\n  \"authorAvatarUrl\": \"\",\n  \"status\": \"PUBLISHED\",\n  \"publishedAt\": \"2026-12-03T00:00:00Z\",\n  \"readingMinutes\": 5,\n  \"tags\": [\"engineering\"],\n  \"seoTitle\": \"\",\n  \"seoDescription\": \"\",\n  \"featured\": false\n}"
+                },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/{{blogId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "{{blogId}}"] }
+              },
+              "response": []
+            },
+            { "name": "Delete Article", "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/{{blogId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "{{blogId}}"] } }, "response": [] },
+            {
+              "name": "Categories",
+              "item": [
+                { "name": "List Categories", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "categories"] } }, "response": [] },
+                { "name": "Create Category", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{ \"name\": \"Engineering\", \"slug\": \"engineering\", \"description\": \"\" }" }, "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "categories"] } }, "response": [] },
+                { "name": "Update Category", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{ \"name\": \"Engineering\", \"slug\": \"engineering\", \"description\": \"\" }" }, "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/categories/{{categoryId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "categories", "{{categoryId}}"] } }, "response": [] },
+                { "name": "Delete Category", "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/blog/categories/{{categoryId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "blog", "categories", "{{categoryId}}"] } }, "description": "A category with articles cannot be deleted.", "response": [] }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Testimonials",
+          "item": [
+            { "name": "List Testimonials", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/testimonials", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "testimonials"] } }, "response": [] },
+            { "name": "Get Testimonial", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/testimonials/{{testimonialId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "testimonials", "{{testimonialId}}"] } }, "response": [] },
+            {
+              "name": "Create Testimonial",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"clientName\": \"Ada Lovelace\",\n  \"clientRole\": \"CTO\",\n  \"clientCompany\": \"Analytical Engines\",\n  \"content\": \"Great work.\",\n  \"rating\": 5,\n  \"avatarUrl\": \"\",\n  \"published\": false,\n  \"displayOrder\": 0\n}" },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/testimonials", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "testimonials"] }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Testimonial",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"clientName\": \"Ada Lovelace\",\n  \"clientRole\": \"CTO\",\n  \"clientCompany\": \"Analytical Engines\",\n  \"content\": \"Great work.\",\n  \"rating\": 5,\n  \"avatarUrl\": \"\",\n  \"published\": true,\n  \"displayOrder\": 0\n}" },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/testimonials/{{testimonialId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "testimonials", "{{testimonialId}}"] }
+              },
+              "response": []
+            },
+            { "name": "Delete Testimonial", "request": { "method": "DELETE", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/testimonials/{{testimonialId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "testimonials", "{{testimonialId}}"] } }, "response": [] }
+          ]
+        },
+        {
+          "name": "Settings",
+          "item": [
+            { "name": "Get Settings", "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/v1/admin/settings", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "settings"] } }, "response": [] },
+            {
+              "name": "Update Settings",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": { "mode": "raw", "raw": "{\n  \"settings\": {\n    \"company.name\": \"TechNova Solutions\",\n    \"seo.defaultTitle\": \"TechNova Solutions\"\n  }\n}" },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/settings", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "settings"] }
+              },
+              "description": "SUPER_ADMIN only. Keys dot-namespaced + validated; unknown keys rejected.",
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Uploads",
+          "item": [
+            {
+              "name": "Upload Image",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": { "mode": "formdata", "formdata": [{ "key": "file", "type": "file", "src": "" }] },
+                "url": { "raw": "{{baseUrl}}/api/v1/admin/uploads", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "uploads"] }
+              },
+              "description": "multipart field `file`. JPEG/PNG/WebP/GIF, max 5MB. Cloudinary or local `/uploads`.",
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Operational",
+      "auth": { "type": "noauth" },
+      "item": [
+        { "name": "Health", "request": { "method": "GET", "header": [], "url": { "raw": "{{backendUrl}}/actuator/health", "host": ["{{backendUrl}}"], "path": ["actuator", "health"] } }, "response": [] },
+        { "name": "Liveness", "request": { "method": "GET", "header": [], "url": { "raw": "{{backendUrl}}/actuator/health/liveness", "host": ["{{backendUrl}}"], "path": ["actuator", "health", "liveness"] } }, "response": [] },
+        { "name": "Readiness", "request": { "method": "GET", "header": [], "url": { "raw": "{{backendUrl}}/actuator/health/readiness", "host": ["{{backendUrl}}"], "path": ["actuator", "health", "readiness"] } }, "response": [] },
+        { "name": "OpenAPI JSON", "request": { "method": "GET", "header": [], "url": { "raw": "{{backendUrl}}/v3/api-docs", "host": ["{{backendUrl}}"], "path": ["v3", "api-docs"] } }, "response": [] },
+        { "name": "Swagger UI", "request": { "method": "GET", "header": [], "url": { "raw": "{{backendUrl}}/swagger-ui.html", "host": ["{{backendUrl}}"], "path": ["swagger-ui.html"] } }, "response": [] }
+      ]
+    }
+  ]
+}

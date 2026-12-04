@@ -1,0 +1,7 @@
+node_modules
+dist
+npm-install.log
+typecheck.log
+vitest.log
+*.local
+.vite
